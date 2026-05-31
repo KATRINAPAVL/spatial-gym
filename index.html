@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spatial Gym — Shipyard AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800;900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0C0D18;
+    --bg2:#15172A;
+    --surface:#1B1E36;
+    --ink:#F6F3EA;
+    --muted:#A6A9C4;
+    --coral:#FF4F2E;
+    --blue:#27C2FF;
+    --yellow:#FFD23F;
+    --lime:#2BF08A;
+    --pink:#FF4D9D;
+    --line:rgba(246,243,234,.14);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    font-family:"Hanken Grotesk",sans-serif;
+    background:var(--bg);color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(720px 520px at 88% -8%, rgba(255,79,46,.20), transparent 62%),
+      radial-gradient(680px 520px at -6% 108%, rgba(39,194,255,.18), transparent 60%),
+      radial-gradient(600px 600px at 50% 120%, rgba(255,77,157,.10), transparent 60%);
+  }
+  /* floating memphis shapes */
+  .shape{position:fixed;z-index:0;pointer-events:none;opacity:.9;animation:float 9s ease-in-out infinite}
+  @keyframes float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-22px) rotate(12deg)}}
+  .sq{width:46px;height:46px;border:5px solid var(--yellow);top:18%;left:7%}
+  .ci{width:30px;height:30px;border-radius:50%;background:var(--pink);top:74%;left:12%;animation-delay:1.4s}
+  .tr{width:0;height:0;border-left:24px solid transparent;border-right:24px solid transparent;border-bottom:42px solid var(--lime);top:12%;right:18%;animation-delay:.7s}
+  .zz{top:80%;right:9%;animation-delay:2s}
+  .dot3{top:60%;right:6%;animation-delay:1s}
+
+  .deck{position:relative;height:100vh;width:100vw;z-index:2;perspective:1800px}
+  .slide{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;justify-content:center;
+    padding:clamp(26px,5.5vw,92px);
+    transform-origin:center center;
+    transform:rotateY(28deg) translateZ(-260px);
+    opacity:0;visibility:hidden;
+    transition:transform .72s cubic-bezier(.18,.86,.32,1),opacity .55s ease,visibility .72s;
+  }
+  .slide.active{transform:none;opacity:1;visibility:visible}
+  .slide.exit-left{transform:rotateY(-28deg) translateZ(-260px);opacity:0}
+
+  .slide.active .anim{animation:rise .65s cubic-bezier(.2,.7,.2,1) both}
+  .slide.active .anim.d1{animation-delay:.18s}
+  .slide.active .anim.d2{animation-delay:.30s}
+  .slide.active .anim.d3{animation-delay:.42s}
+  .slide.active .anim.d4{animation-delay:.54s}
+  .slide.active .anim.d5{animation-delay:.66s}
+  .slide.active .anim.d6{animation-delay:.78s}
+  @keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+
+  .tag{
+    font-family:"Unbounded";font-weight:700;font-size:clamp(10px,.95vw,12px);
+    letter-spacing:.26em;text-transform:uppercase;color:var(--bg);
+    background:var(--yellow);display:inline-block;padding:7px 14px;border-radius:7px;
+    margin-bottom:24px;align-self:flex-start;transform:rotate(-1.5deg)
+  }
+  h1{font-family:"Unbounded";font-weight:900;line-height:.92;letter-spacing:-.02em}
+  h2{font-family:"Unbounded";font-weight:800;line-height:1;letter-spacing:-.01em}
+  .lead{font-size:clamp(16px,1.45vw,20px);line-height:1.5;color:var(--muted);max-width:60ch}
+  .pop{color:var(--coral)} .popb{color:var(--blue)} .popl{color:var(--lime)} .popy{color:var(--yellow)} .popp{color:var(--pink)}
+  .uline{position:relative;white-space:nowrap}
+  .uline::after{content:"";position:absolute;left:0;right:0;bottom:.04em;height:.16em;background:var(--coral);border-radius:4px;opacity:.55;z-index:-1}
+
+  /* ---------- SLIDE 1 ---------- */
+  #s1{justify-content:center;align-items:center;text-align:center}
+  #s1 .tag{align-self:center}
+  #s1 h1{font-size:clamp(26px,4.6vw,58px);margin-bottom:8px}
+  .stage{width:min(88vw,380px);height:clamp(280px,42vh,380px);margin:6px auto 0;
+    display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+  .stage:active{cursor:grabbing}
+  .cube-svg{width:100%;height:100%;overflow:visible;display:block;
+    filter:drop-shadow(0 26px 42px rgba(0,0,0,.55))}
+  .cube-svg text{paint-order:stroke;user-select:none}
+  .grab-hint{margin-top:18px;font-family:"Unbounded";font-weight:700;font-size:12px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--yellow);transition:opacity .4s}
+  .reveal{margin:18px auto 0;max-width:52ch;font-size:clamp(14px,1.3vw,17px);line-height:1.5;color:var(--ink);
+    opacity:0;transform:translateY(8px);transition:all .6s ease}
+  .reveal.show{opacity:1;transform:none}
+  .reveal b{color:var(--lime)}
+
+  /* ---------- SLIDE 2 ---------- */
+  #s2 h2{font-size:clamp(28px,4.2vw,56px);max-width:18ch}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(14px,1.8vw,26px);margin-top:clamp(26px,3.4vw,46px);max-width:1080px}
+  .blk{background:var(--surface);border-radius:22px;padding:clamp(20px,2.1vw,32px);position:relative;overflow:hidden;border:1px solid var(--line)}
+  .blk .word{font-family:"Unbounded";font-weight:900;font-size:clamp(26px,3.2vw,46px);line-height:.95}
+  .blk p{margin-top:14px;font-size:clamp(13px,1.05vw,15px);line-height:1.45;color:var(--muted)}
+  .blk.a .word{color:var(--blue)} .blk.b .word{color:var(--lime)} .blk.c .word{color:var(--coral)}
+  .blk .glow{position:absolute;width:120px;height:120px;border-radius:50%;filter:blur(50px);right:-30px;top:-30px;opacity:.5}
+  .blk.a .glow{background:var(--blue)} .blk.b .glow{background:var(--lime)} .blk.c .glow{background:var(--coral)}
+  .src{margin-top:26px;font-size:13px;color:var(--muted);max-width:74ch}
+  .src b{color:var(--yellow)}
+
+  /* ---------- SLIDE 3 ---------- */
+  #s3 h2{font-size:clamp(24px,3.4vw,44px);max-width:24ch}
+  .team{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,2.2vw,30px);margin-top:clamp(24px,3vw,40px);max-width:1100px}
+  .card{background:var(--surface);border-radius:24px;padding:clamp(22px,2.2vw,34px);border:1px solid var(--line);position:relative;overflow:hidden}
+  .card .bar{position:absolute;left:0;top:0;bottom:0;width:7px}
+  .card.k .bar{background:var(--coral)} .card.e .bar{background:var(--blue)}
+  .card .nm{font-family:"Unbounded";font-weight:800;font-size:clamp(20px,2.1vw,28px)}
+  .card .ro{font-family:"Unbounded";font-weight:700;font-size:11px;letter-spacing:.18em;text-transform:uppercase;margin-top:7px}
+  .card.k .ro{color:var(--coral)} .card.e .ro{color:var(--blue)}
+  .card ul{margin-top:16px;list-style:none;display:flex;flex-direction:column;gap:9px}
+  .card li{padding-left:22px;position:relative;font-size:clamp(13px,1.05vw,15px);line-height:1.45;color:var(--muted)}
+  .card li::before{content:"";position:absolute;left:0;top:7px;width:9px;height:9px;border-radius:3px}
+  .card.k li::before{background:var(--coral)} .card.e li::before{background:var(--blue)}
+  .card li b{color:var(--ink)}
+  .punch{margin-top:clamp(22px,2.6vw,34px);font-family:"Unbounded";font-weight:700;font-size:clamp(15px,1.5vw,21px);line-height:1.35;max-width:30ch}
+  .punch .popl{color:var(--lime)}
+
+  /* ---------- SLIDE 4 ---------- */
+  #s4 h2{font-size:clamp(24px,3.4vw,44px);max-width:24ch}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(13px,1.6vw,24px);margin-top:clamp(22px,2.8vw,38px);max-width:1100px}
+  .step{background:var(--surface);border-radius:18px;padding:clamp(18px,1.8vw,28px);border:1px solid var(--line)}
+  .step .n{font-family:"Unbounded";font-weight:900;font-size:clamp(24px,2.6vw,38px)}
+  .step.x1 .n{color:var(--coral)} .step.x2 .n{color:var(--blue)} .step.x3 .n{color:var(--lime)}
+  .step h3{font-family:"Hanken Grotesk";font-weight:800;font-size:clamp(15px,1.2vw,18px);margin:8px 0 6px}
+  .step p{font-size:clamp(12.5px,1.02vw,14.5px);line-height:1.45;color:var(--muted)}
+  .targets{margin-top:clamp(22px,2.6vw,36px);display:flex;gap:clamp(16px,2.4vw,40px);flex-wrap:wrap;align-items:flex-end}
+  .tl{font-family:"Unbounded";font-weight:700;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--yellow);align-self:center}
+  .target b{font-family:"Unbounded";font-weight:900;font-size:clamp(28px,3.4vw,50px);color:var(--lime);display:block;line-height:.9}
+  .target span{font-size:clamp(12px,1vw,14px);color:var(--muted)}
+
+  /* ---------- SLIDE 5 ---------- */
+  #s5{justify-content:center}
+  #s5 h2{font-size:clamp(30px,4.6vw,62px);max-width:17ch}
+  .ship{margin-top:clamp(24px,2.8vw,38px);background:linear-gradient(120deg,var(--coral),var(--pink));color:#fff;border-radius:24px;padding:clamp(24px,3vw,40px);max-width:1000px;box-shadow:0 30px 60px -30px rgba(255,79,46,.6)}
+  .ship .lbl{font-family:"Unbounded";font-weight:700;letter-spacing:.18em;text-transform:uppercase;font-size:11px;color:rgba(255,255,255,.85)}
+  .ship p{margin-top:14px;font-size:clamp(15px,1.45vw,20px);line-height:1.5;font-weight:500}
+  .ship em{font-style:normal;font-weight:800;background:rgba(12,13,24,.22);padding:1px 7px;border-radius:6px}
+  .closer{margin-top:clamp(22px,2.6vw,32px);font-family:"Unbounded";font-weight:800;font-size:clamp(16px,1.8vw,26px);line-height:1.25;max-width:26ch}
+  .closer .popy{color:var(--yellow)}
+  .foot{margin-top:18px;font-size:14px;color:var(--muted)}
+
+  /* chrome */
+  .nav{position:fixed;bottom:22px;left:0;right:0;z-index:20;display:flex;justify-content:center;align-items:center;gap:18px}
+  .dots{display:flex;gap:10px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--line);border:none;cursor:pointer;transition:.3s;padding:0}
+  .dot.on{background:var(--coral);transform:scale(1.35);box-shadow:0 0 14px var(--coral)}
+  .ab{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);
+    cursor:pointer;font-size:18px;color:var(--ink);display:grid;place-items:center;transition:.2s}
+  .ab:hover{border-color:var(--coral);color:var(--coral);box-shadow:0 0 18px -4px var(--coral)}
+  .counter{position:fixed;top:24px;right:clamp(20px,5vw,40px);z-index:20;font-family:"Unbounded";font-weight:700;font-size:13px;color:var(--muted)}
+  .counter b{color:var(--coral)}
+  .brand{position:fixed;top:22px;left:clamp(20px,5vw,40px);z-index:20;font-family:"Unbounded";font-weight:900;font-size:17px;letter-spacing:-.01em}
+  .brand span{color:var(--coral)}
+  .hint{position:fixed;bottom:26px;right:clamp(20px,5vw,40px);z-index:20;font-size:12px;color:var(--muted);opacity:.7}
+  @media (max-width:780px){
+    .three,.steps{grid-template-columns:1fr}
+    .team{grid-template-columns:1fr}
+    .shape,.hint{display:none}
+    .slide{transform:translateY(20px);}
+    .slide.exit-left{transform:translateY(-20px)}
+  }
+</style>
+</head>
+<body>
+<div class="shape sq"></div>
+<div class="shape ci"></div>
+<div class="shape tr"></div>
+<svg class="shape zz" width="60" height="20" viewBox="0 0 60 20"><polyline points="0,16 12,4 24,16 36,4 48,16 60,4" fill="none" stroke="#27C2FF" stroke-width="4"/></svg>
+<svg class="shape dot3" width="46" height="16"><circle cx="6" cy="8" r="5" fill="#FFD23F"/><circle cx="23" cy="8" r="5" fill="#FFD23F"/><circle cx="40" cy="8" r="5" fill="#FFD23F"/></svg>
+
+<div class="brand">SPATIAL<span>GYM</span></div>
+<div class="counter"><b id="cur">01</b> / 05</div>
+
+<div class="deck" id="deck">
+
+  <!-- SLIDE 1 -->
+  <section class="slide active" id="s1">
+    <span class="tag anim d1">Look again</span>
+    <h1 class="anim d2">EVERY LIVING ROOM<br>IS A <span class="pop">STEM GYM.</span></h1>
+    <div class="stage anim d3" id="stage" title="Grab me">
+      <svg class="cube-svg" id="cube" viewBox="-150 -150 300 300" aria-label="Rotating cube of everyday objects">
+        <g id="faces"></g>
+      </svg>
+    </div>
+    <div class="grab-hint anim d4" id="grabHint">↑ grab &amp; turn it</div>
+    <div class="reveal" id="reveal">You just turned that over in your mind to explore it. <b>That instinct is spatial reasoning</b> — and almost no one trains it before age 7.</div>
+  </section>
+
+  <!-- SLIDE 2 -->
+  <section class="slide" id="s2">
+    <span class="tag anim d1">Why it matters</span>
+    <h2 class="anim d2">The skill schools test at <span class="pop">15</span> — and no one trains at <span class="popl">5.</span></h2>
+    <div class="three">
+      <div class="blk a anim d3"><div class="glow"></div><div class="word">#1<br>predictor</div><p>Spatial ability is one of the strongest early predictors of later success in maths, science &amp; engineering.</p></div>
+      <div class="blk b anim d4"><div class="glow"></div><div class="word">Trainable</div><p>Decades of research show spatial skill improves with practice — and the gains transfer and stick.</p></div>
+      <div class="blk c anim d5"><div class="glow"></div><div class="word">Un-owned</div><p>Everyone builds for reading, numbers &amp; coding. No one has built spatial development for the home.</p></div>
+    </div>
+    <p class="src anim d6">Grounded in our co-founder's <b>peer-reviewed research</b> on building spatial ability in children — EU Marie Skłodowska-Curie / SellSTEM network.</p>
+  </section>
+
+  <!-- SLIDE 3 -->
+  <section class="slide" id="s3">
+    <span class="tag anim d1">The team · our unfair advantage</span>
+    <h2 class="anim d2">A spatial-development <span class="popb">researcher</span> and an AI <span class="pop">product owner.</span> Building it together.</h2>
+    <div class="team">
+      <div class="card k anim d3"><div class="bar"></div>
+        <div class="nm">Katrina Pavlovska</div>
+        <div class="ro">AI &amp; Product</div>
+        <ul>
+          <li>AI Product Owner for a bank's customer-facing assistant — owns RAG, evals &amp; governance (<b>quality 50% → 90%</b>)</li>
+          <li>Grow with Google–certified AI trainer (2026); teaches prompting &amp; AI strategy</li>
+          <li>10+ years in finance · ships live web apps</li>
+        </ul>
+      </div>
+      <div class="card e anim d4"><div class="bar"></div>
+        <div class="nm">Ergi Bufasi</div>
+        <div class="ro">Learning Science</div>
+        <ul>
+          <li><b>PhD in children's spatial development</b> · Assistant Professor of Physics (RTU)</li>
+          <li>EU Marie Skłodowska-Curie researcher · 5 peer-reviewed papers</li>
+          <li>Spends his career patching 18-year-olds who can't visualise physics</li>
+        </ul>
+      </div>
+    </div>
+    <p class="punch anim d5">He fixes it at <span class="pop">18.</span> We build it at <span class="popl">4</span> — when it's most malleable.</p>
+  </section>
+
+  <!-- SLIDE 4 -->
+  <section class="slide" id="s4">
+    <span class="tag anim d1">The plan · ship, then learn</span>
+    <h2 class="anim d2">No app. No platform. <span class="popl">Just the habit</span> — run by hand on WhatsApp.</h2>
+    <div class="steps">
+      <div class="step x1 anim d3"><div class="n">01</div><h3>Run the loop by hand</h3><p>8–10 families from our networks. Toy photo → one activity + a one-line skill explanation → weekly recap.</p></div>
+      <div class="step x2 anim d4"><div class="n">02</div><h3>Test the AI wedge</h3><p>Photo vs. "just type your toys," head-to-head. We learn on day one whether the AI is worth anything.</p></div>
+      <div class="step x3 anim d5"><div class="n">03</div><h3>Decide with evidence</h3><p>Real completion &amp; willingness-to-pay signals decide whether — and how — we build further.</p></div>
+    </div>
+    <div class="targets anim d6">
+      <span class="tl">Day-30<br>targets</span>
+      <div class="target"><b>50%</b><span>upload a photo</span></div>
+      <div class="target"><b>50%</b><span>complete 3+ activities</span></div>
+      <div class="target"><b>€10</b><span>/mo · first paid intent</span></div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5 -->
+  <section class="slide" id="s5">
+    <span class="tag anim d1">Why Shipyard</span>
+    <h2 class="anim d2">We have the <span class="popb">science.</span> We have the <span class="pop">product judgment.</span> We need the <span class="popl">build velocity.</span></h2>
+    <div class="ship anim d3">
+      <div class="lbl">What we ship in the first 48 hours</div>
+      <p>A live WhatsApp / mobile-web loop: toy photo → object detection → parent confirms → one 5–10 min activity + skill explanation → completion tap → weekly recap. <em>In front of real parents, with the photo-vs-typing test already running.</em></p>
+    </div>
+    <p class="closer anim d4">We don't add toys to your home. <span class="popy">We reveal the workout already in it.</span></p>
+    <p class="foot anim d5">Spatial Gym · Katrina Pavlovska &amp; Ergi Bufasi · Riga</p>
+  </section>
+
+</div>
+
+<div class="nav">
+  <button class="ab" id="prev" aria-label="Previous">←</button>
+  <div class="dots" id="dots"></div>
+  <button class="ab" id="next" aria-label="Next">→</button>
+</div>
+<div class="hint">← → to navigate</div>
+
+<script>
+  /* ---- true 3D cube, projected in SVG (no CSS preserve-3d) ---- */
+  const stage=document.getElementById('stage');
+  const faceG=document.getElementById('faces');
+  const grabHint=document.getElementById('grabHint'),reveal=document.getElementById('reveal');
+  const H=92, DIST=620, EM=70;
+  const V=[[-H,-H,-H],[H,-H,-H],[H,H,-H],[-H,H,-H],[-H,-H,H],[H,-H,H],[H,H,H],[-H,H,H]];
+  const FACES=[
+    {idx:[4,5,6,7],n:[0,0,1],  c:[255,79,46], e:'📦'},  // front  coral  box
+    {idx:[1,0,3,2],n:[0,0,-1], c:[39,194,255], e:'🧩'}, // back   blue   puzzle
+    {idx:[5,1,2,6],n:[1,0,0],  c:[255,210,63], e:'🥄'}, // right  yellow spoon
+    {idx:[0,4,7,3],n:[-1,0,0], c:[43,240,138], e:'🧱'}, // left   lime   blocks
+    {idx:[0,1,5,4],n:[0,-1,0], c:[255,77,157], e:'📚'}, // top    pink   books
+    {idx:[7,6,2,3],n:[0,1,0],  c:[240,240,240], e:'🧸'} // bottom white  toy
+  ];
+  let rx=-0.42, ry=-0.55, auto=true, dragging=false, px, py, interacted=false;
+  function nrm(v){const m=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/m,v[1]/m,v[2]/m];}
+  const LIGHT=nrm([-0.35,-0.62,0.7]);
+  function rotate(p){
+    let [x,y,z]=p;
+    const cy=Math.cos(ry),sy=Math.sin(ry);
+    const x1=x*cy+z*sy, z1=-x*sy+z*cy;
+    const cx=Math.cos(rx),sx=Math.sin(rx);
+    const y1=y*cx - z1*sx, z2=y*sx + z1*cx;
+    return [x1,y1,z2];
+  }
+  function project(p){const s=DIST/(DIST-p[2]);return [p[0]*s,p[1]*s,s];}
+  function shade(c,t){return 'rgb('+c.map(v=>Math.round(Math.min(255,v*t))).join(',')+')';}
+  function render(){
+    const rv=V.map(rotate), pv=rv.map(project);
+    const list=FACES.map(f=>{
+      const z=(rv[f.idx[0]][2]+rv[f.idx[1]][2]+rv[f.idx[2]][2]+rv[f.idx[3]][2])/4;
+      const nn=nrm(rotate(f.n));
+      return {f,z,nn};
+    }).sort((a,b)=>a.z-b.z); // far first
+    let html='';
+    list.forEach(({f,nn})=>{
+      const pts=f.idx.map(i=>pv[i][0].toFixed(1)+','+pv[i][1].toFixed(1)).join(' ');
+      const lit=Math.max(0,nn[0]*LIGHT[0]+nn[1]*LIGHT[1]+nn[2]*LIGHT[2]);
+      html+='<polygon points="'+pts+'" fill="'+shade(f.c,0.5+0.62*lit)+'" stroke="#0A0B14" stroke-width="3.5" stroke-linejoin="round"/>';
+    });
+    list.forEach(({f,nn})=>{
+      if(nn[2]>0.14){
+        const cx=(pv[f.idx[0]][0]+pv[f.idx[1]][0]+pv[f.idx[2]][0]+pv[f.idx[3]][0])/4;
+        const cy=(pv[f.idx[0]][1]+pv[f.idx[1]][1]+pv[f.idx[2]][1]+pv[f.idx[3]][1])/4;
+        const sc=(pv[f.idx[0]][2]+pv[f.idx[1]][2]+pv[f.idx[2]][2]+pv[f.idx[3]][2])/4;
+        const size=(EM*sc*Math.max(0.45,nn[2])).toFixed(0);
+        html+='<text x="'+cx.toFixed(1)+'" y="'+cy.toFixed(1)+'" font-size="'+size+'" text-anchor="middle" dominant-baseline="central" opacity="'+(0.45+0.55*nn[2]).toFixed(2)+'">'+f.e+'</text>';
+      }
+    });
+    faceG.innerHTML=html;
+  }
+  function loop(){if(auto&&!dragging){ry+=0.008;render();}requestAnimationFrame(loop);}
+  stage.addEventListener('pointerdown',e=>{
+    dragging=true;auto=false;px=e.clientX;py=e.clientY;stage.setPointerCapture(e.pointerId);
+    if(!interacted){interacted=true;grabHint.style.opacity=0;reveal.classList.add('show');}
+  });
+  stage.addEventListener('pointermove',e=>{
+    if(!dragging)return;
+    ry+=(e.clientX-px)*0.01;rx-=(e.clientY-py)*0.01;rx=Math.max(-1.25,Math.min(1.25,rx));
+    px=e.clientX;py=e.clientY;render();
+  });
+  function endDrag(){dragging=false;}
+  stage.addEventListener('pointerup',endDrag);
+  stage.addEventListener('pointercancel',endDrag);
+  render();loop();
+
+  /* ---- slide nav with 3D rotate ---- */
+  const slides=[...document.querySelectorAll('.slide')];
+  const dotsWrap=document.getElementById('dots');
+  const cur=document.getElementById('cur');
+  let i=0;
+  slides.forEach((_,n)=>{const b=document.createElement('button');b.className='dot'+(n===0?' on':'');b.onclick=()=>go(n);dotsWrap.appendChild(b)});
+  const dots=[...dotsWrap.children];
+  function go(n){
+    n=Math.max(0,Math.min(slides.length-1,n));
+    if(n===i)return;
+    const fwd=n>i,old=slides[i];
+    old.classList.remove('active');
+    if(fwd)old.classList.add('exit-left');
+    old.addEventListener('transitionend',function h(){old.classList.remove('exit-left');old.removeEventListener('transitionend',h)});
+    dots[i].classList.remove('on');
+    i=n;
+    slides[i].classList.add('active');
+    dots[i].classList.add('on');
+    cur.textContent=String(i+1).padStart(2,'0');
+  }
+  document.getElementById('next').onclick=()=>go(i+1);
+  document.getElementById('prev').onclick=()=>go(i-1);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();go(i+1)}
+    if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(i-1)}
+    if(e.key==='Home')go(0);if(e.key==='End')go(slides.length-1);
+  });
+  let x0=null;
+  document.addEventListener('touchstart',e=>{if(e.target.closest('#stage'))return;x0=e.touches[0].clientX},{passive:true});
+  document.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)go(dx<0?i+1:i-1);x0=null},{passive:true});
+</script>
+</body>
+</html>
